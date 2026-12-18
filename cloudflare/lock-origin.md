@@ -46,6 +46,11 @@ Show every change, wait for my OK, and give a rollback for each.
 Never touch SSH or firewall rules before I confirm a non-root
 key login works in a second terminal.
 
+0. ACCOUNT: check the Cloudflare account has hardware-key or app
+   2FA and that I use scoped API tokens, not the Global API Key.
+   Turn on DNSSEC (tell me the DS record for my registrar) and
+   HSTS once HTTPS works everywhere.
+
 1. AUDIT (read only): plan, zone status, SSL mode, min TLS,
    Always Use HTTPS, which records are proxied, WAF custom rules,
    Skip rules, IP Access allow rules (zone and account), rate
@@ -54,8 +59,9 @@ key login works in a second terminal.
    that would let traffic skip the rules I'm about to add.
    Change nothing.
 
-2. EDGE TLS: first make sure the origin has a valid cert
-   (Cloudflare Origin CA or a public CA) and test it. Then: proxy
+2. EDGE TLS: first install a Cloudflare Origin CA cert on the
+   origin and test it. Don't serve a public-CA cert there:
+   scanners match the cert to the IP and find your origin. Then: proxy
    only the HTTP(S) names the site serves (never mail, SSH or
    panel names), and flag any grey-cloud A/AAAA or SPF ip4:/ip6:
    that points at this box, since those leak the origin IP. Then SSL Full (strict), Always Use HTTPS on,
@@ -104,6 +110,9 @@ key login works in a second terminal.
    "/robots.txt" "/sitemap.xml" "/favicon.ico" prefixes
    "/blog/" "/assets/" "/_astro/" "/.well-known/">.
    METHOD_OK = method in {<"GET" "HEAD" "POST">}.
+   Also block edge ports other than 80/443
+   (not cf.edge.server_port in {80 443}); Cloudflare listens on
+   others like 8443 and 2053 by default.
    Before deploying: if my plan has the Log action, run it in Log
    first. If not, pull the paths and methods real visitors used
    from Cloudflare analytics and my origin logs, show me what the
@@ -153,3 +162,19 @@ existing rules unless I approve the exact change.
 - **Keep origin port 80 closed.** Client certs only exist on TLS, so an open port 80 skips AOP for every Cloudflare tenant. That's also why HTTP-01 for Let's Encrypt is out. Use a Cloudflare Origin CA cert or DNS-01 instead.
 - **Your real IP still leaks other ways.** Old DNS history, grey-cloud records on the same box, SPF `ip4:`/`ip6:` entries, email headers if mail runs there, and outbound requests from your server. If the IP has been public before, consider a new one once you're locked down.
 - **Monitoring that hits the origin directly** will start failing. Point it at the Cloudflare hostname instead.
+
+## What others add on top
+
+I checked how other people lock this down. These are the extras I'd add:
+
+- **Protect the Cloudflare account itself.** Hardware-key 2FA, scoped API tokens, never the Global API Key. If the account falls, none of the rest matters.
+- **No public cert on the origin.** Internet scanners record which cert each IP serves. If your origin serves a Let's Encrypt cert for your domain, they can link the two. Use a Cloudflare Origin CA cert.
+- **Change the origin IP after you lock down, not before.** DNS history sites already have the old IP. Change it only once the firewall is live, and keep the new one out of DNS.
+- **fail2ban and origin rate limits stop working behind Cloudflare.** Every request arrives from a Cloudflare IP, so a local ban hits a shared edge or does nothing. Key on the real visitor IP, or do the banning at the edge.
+- **Leave Pseudo IPv4 off** unless your app can't handle IPv6. It swaps the visitor's IP for a fake one, which breaks bans and rate limits.
+- **Admin pages behind Cloudflare Access**, and check the Access token at the origin, not just that the header is there.
+- **Get SSH off the internet entirely.** Tailscale, WireGuard or Cloudflare Access for SSH, then no inbound port 22 at all.
+- **Bind apps to localhost.** An app on `:3000` isn't covered by the proxy. Only the reverse proxy should listen publicly.
+- **Automatic security updates** (`unattended-upgrades` on Ubuntu/Debian).
+
+Spot something missing or wrong? Open an issue or PR.
