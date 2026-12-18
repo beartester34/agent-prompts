@@ -37,3 +37,5 @@ DNS or SSL, don't purge, don't cache anything user-specific.
 - **Bypass rule goes last.** In Cache Rules the last matching rule wins, so the safety rule has to be at the bottom.
 - **No cache-warmer Worker.** Cron Workers run wherever Cloudflare has spare capacity, not near your users, so warming that way doesn't really help.
 - **It asks before every change.** You see each change before it happens.
+
+Once it's fast, lock it down: [Lock your VPS behind Cloudflare](lock-origin.md) so nobody can skip Cloudflare by hitting your server IP directly.
